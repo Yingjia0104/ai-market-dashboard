@@ -24,6 +24,6 @@ npm run dev
 
 股票代码、上市状态与公司行为尚未逐项核验。项目未绑定具体数据商。
 
-网站： https://ai-market-monitor-five.vercel.app/
+网站： https://ai-market-dashboard-yurichen.vercel.app/
 
 当前网站由构建后的静态页面发布，GitHub 仓库尚未与 Vercel 自动部署连接。
