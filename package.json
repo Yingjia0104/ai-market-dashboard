@@ -1,0 +1,24 @@
+{
+  "name": "ai-market-monitor",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "preview:build": "esbuild scripts/preview-entry.tsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV=\"\\\"production\\\"\" --outfile=preview.js",
+    "test": "esbuild tests/market-engine.test.ts --bundle --platform=node --outfile=node_modules/.cache/market-test.cjs && node node_modules/.cache/market-test.cjs && esbuild tests/sort.test.ts --bundle --platform=node --outfile=node_modules/.cache/sort-test.cjs && node node_modules/.cache/sort-test.cjs"
+  },
+  "dependencies": {
+    "next": "^15.5.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.0.0"
+  }
+}
