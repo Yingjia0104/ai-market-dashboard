@@ -8,3 +8,7 @@
   .top-right .updated{display:block;grid-column:1}
   .top-right .theme-toggle{grid-column:2;grid-row:1 / 3}
 }
+.index-numbers b.up{color:#d23e51}
+.index-numbers b.down{color:#008f65}
+.app.dark .index-numbers b.up{color:#ff7181}
+.app.dark .index-numbers b.down{color:#49c79c}
