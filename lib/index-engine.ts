@@ -8,7 +8,7 @@ export function dailyIndexReturn(tickers:string[], previous:Record<string,DailyP
   let total=0, weighted=0;
   for (const symbol of unique) {
     const p=previous[symbol], c=current[symbol];
-    if (!p || !c || p.close===null || c.close===null || p.marketCap===null || !Number.isFinite(p.close) || !Number.isFinite(c.close) || !Number.isFinite(p.marketCap) || p.close<=0 || c.close<0 || p.marketCap<=0) return null;
+    if (!p || !c || p.close===null || c.close===null || p.marketCap===null || !Number.isFinite(p.close) || !Number.isFinite(c.close) || !Number.isFinite(p.marketCap) || p.close<=0 || c.close<=0 || p.marketCap<=0) return null;
     total+=p.marketCap; weighted+=p.marketCap*(c.close/p.close-1);
   }
   return total>0 ? weighted/total : null;

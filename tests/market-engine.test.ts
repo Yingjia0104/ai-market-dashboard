@@ -16,6 +16,7 @@ const today={A:point('2026-01-05',110,330),B:point('2026-01-05',45,90)};
 assert(Math.abs(dailyIndexReturn(['A','B','A'],yesterday,today)!-0.05)<1e-10);
 assert.equal(dailyIndexReturn(['A','B'],yesterday,{A:today.A}),null);
 assert.equal(dailyIndexReturn([],yesterday,today),null);
+assert.equal(dailyIndexReturn(['A'],yesterday,{A:point('2026-01-05',0,330)}),null);
 assert.equal(compoundReturns([0.1,-0.1])!.toFixed(2),'-0.01');
 assert.equal(compoundReturns([0.1,null]),null);
 assert.equal(advanceRatio([0.1,0,-0.1,null]),1/3);
