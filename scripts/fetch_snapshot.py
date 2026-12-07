@@ -13,18 +13,18 @@ REPORTS=ROOT/'data'/'reports'
 RAW.mkdir(parents=True,exist_ok=True)
 REPORTS.mkdir(parents=True,exist_ok=True)
 KEYS={s:os.environ.get(name,'') for s,name in [('massive','MASSIVE_API_KEY'),('fmp','FMP_API_KEY')]}
-if not all(KEYS.values()): raise SystemExit('MASSIVE_API_KEY and FMP_API_KEY are required in the environment')
-for k in KEYS.values():
-    if not re.fullmatch(r'[A-Za-z0-9_-]+',k): raise SystemExit('Invalid credential format')
 
 def redact(value):
     if isinstance(value,dict): return {k:redact(v) for k,v in value.items()}
     if isinstance(value,list): return [redact(v) for v in value]
     if isinstance(value,str):
-        for k in KEYS.values(): value=value.replace(k,'[REDACTED]')
+        for k in KEYS.values():
+            if k:value=value.replace(k,'[REDACTED]')
     return value
 
 def api(source,label,path,params):
+    if not KEYS.get(source): raise SystemExit(source.upper()+'_API_KEY is required in the environment')
+    if not re.fullmatch(r'[A-Za-z0-9_-]+',KEYS[source]): raise SystemExit('Invalid credential format')
     cache=RAW/source/(label+'.json')
     if cache.exists():
         cached=json.loads(cache.read_text())
@@ -101,12 +101,16 @@ def universe():
 def main():
     global RAW,ASOF
     p=argparse.ArgumentParser()
-    p.add_argument('mode',choices=['grouped','boundary','history','benchmarks','benchmark-reference','capcheck','reference','marketcapcheck','capearlier','fmp-errors','retry-transient','identitycheck','everpure'])
+    p.add_argument('mode',choices=['grouped','boundary','history','benchmarks','benchmark-reference','capcheck','reference','marketcapcheck','capearlier','fmp-errors','retry-transient','identitycheck','everpure','incremental-probe'])
     p.add_argument('--as-of',required=True)
     args=p.parse_args();as_of=dt.date.fromisoformat(args.as_of)
     ASOF=args.as_of
     RAW=RAW/args.as_of
-    if args.mode=='everpure':
+    if args.mode=='incremental-probe':
+        start=(as_of-dt.timedelta(days=31)).isoformat()
+        api('massive','incremental_splits_'+start+'_'+args.as_of,'/stocks/v1/splits',{'execution_date.gte':start,'execution_date.lte':args.as_of,'limit':1000,'sort':'execution_date.asc'})
+        api('massive','incremental_benchmark_NDX_'+args.as_of+'_'+args.as_of,'/v2/aggs/ticker/I:NDX/range/1/day/'+args.as_of+'/'+args.as_of,{'adjusted':'true','sort':'asc','limit':5000})
+    elif args.mode=='everpure':
         start=as_of-dt.timedelta(days=700)
         api('massive','history_P','/v2/aggs/ticker/P/range/1/day/'+str(start)+'/'+args.as_of,{'adjusted':'true','sort':'asc','limit':5000})
         api('massive','reference_P','/v3/reference/tickers/P',{'date':args.as_of})

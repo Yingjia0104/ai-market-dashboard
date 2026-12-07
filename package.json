@@ -7,8 +7,9 @@
     "build": "next build",
     "start": "next start",
     "preview:build": "esbuild scripts/preview-entry.tsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV=\"\\\"production\\\"\" --outfile=preview.js",
-    "test": "esbuild tests/market-engine.test.ts --bundle --platform=node --outfile=node_modules/.cache/market-test.cjs && node node_modules/.cache/market-test.cjs && esbuild tests/sort.test.ts --bundle --platform=node --outfile=node_modules/.cache/sort-test.cjs && node node_modules/.cache/sort-test.cjs && esbuild tests/snapshot.test.ts --bundle --platform=node --outfile=node_modules/.cache/snapshot-test.cjs && node node_modules/.cache/snapshot-test.cjs && python3 tests/normalize_test.py && python3 tests/collector_test.py",
-    "snapshot:calculate": "esbuild scripts/build_snapshot.ts --bundle --platform=node --outfile=node_modules/.cache/build-snapshot.cjs && node node_modules/.cache/build-snapshot.cjs"
+    "test": "esbuild tests/market-engine.test.ts --bundle --platform=node --outfile=node_modules/.cache/market-test.cjs && node node_modules/.cache/market-test.cjs && esbuild tests/sort.test.ts --bundle --platform=node --outfile=node_modules/.cache/sort-test.cjs && node node_modules/.cache/sort-test.cjs && esbuild tests/snapshot.test.ts --bundle --platform=node --outfile=node_modules/.cache/snapshot-test.cjs && node node_modules/.cache/snapshot-test.cjs && python3 tests/normalize_test.py && python3 tests/collector_test.py && python3 tests/incremental_test.py",
+    "snapshot:calculate": "esbuild scripts/build_snapshot.ts --bundle --platform=node --outfile=node_modules/.cache/build-snapshot.cjs && node node_modules/.cache/build-snapshot.cjs",
+    "snapshot:incremental": "python3 scripts/incremental_snapshot.py"
   },
   "dependencies": {
     "next": "^15.5.0",
