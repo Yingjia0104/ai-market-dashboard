@@ -27,7 +27,7 @@ def valid_number(value):
 
 
 def validate_response(body, label):
-    if not isinstance(body, dict) or body.get('status') != 'OK' or body.get('next_url'):
+    if not isinstance(body, dict) or body.get('status') not in {'OK','DELAYED'} or body.get('next_url'):
         raise ValueError(f'{label}: response failed validation or requires pagination')
     if not isinstance(body.get('results'), list):
         raise ValueError(f'{label}: missing results array')
@@ -129,8 +129,8 @@ def main():
     parser.add_argument('--base',help='Prior retained normalized snapshot date')
     args=parser.parse_args()
     date=dt.date.fromisoformat(args.as_of);asof=date.isoformat()
-    if dt.datetime.now(ET) < dt.datetime.combine(date,dt.time(20,15),ET):
-        raise SystemExit('US session is not yet available on Massive Basic (20:15 ET).')
+    if dt.datetime.now(ET) < dt.datetime.combine(date+dt.timedelta(days=1),dt.time(0,0),ET):
+        raise SystemExit('Massive Basic index daily data is expected after midnight ET; stock data can be staged after 20:15 ET.')
     folder=ROOT/'data/normalized/massive'
     candidates=sorted(p for p in folder.glob('????-??-??.json') if p.stem<asof)
     if args.base:
@@ -187,7 +187,7 @@ def main():
     for ticker in tickers:
         if ticker not in prices:continue
         data=fetch('massive','reference_'+ticker,'/v3/reference/tickers/'+ticker,{'date':asof})
-        if not isinstance(data,dict) or data.get('status')!='OK' or not isinstance(data.get('results'),dict):
+        if not isinstance(data,dict) or data.get('status') not in {'OK','DELAYED'} or not isinstance(data.get('results'),dict):
             raise SystemExit(ticker+': reference unavailable; retry reuses successful cached responses.')
         refs[ticker]=data['results']
     now=dt.datetime.now(dt.timezone.utc).isoformat()

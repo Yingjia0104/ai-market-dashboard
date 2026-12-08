@@ -7,6 +7,9 @@ os.environ['FMP_API_KEY']='dummy_fmp_key'
 project=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('collector',project/'scripts/fetch_snapshot.py')
 collector=importlib.util.module_from_spec(spec);spec.loader.exec_module(collector)
+assert not collector.cache_usable({'status':'DELAYED','queryCount':0})
+assert collector.cache_usable({'status':'DELAYED','results':[{'c':123}]})
+assert not collector.cache_usable({'status':'ERROR'})
 class Response(io.BytesIO):
     status=200
     def __enter__(self):return self

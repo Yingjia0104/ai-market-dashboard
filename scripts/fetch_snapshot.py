@@ -22,13 +22,20 @@ def redact(value):
             if k:value=value.replace(k,'[REDACTED]')
     return value
 
+def cache_usable(body):
+    if not isinstance(body,dict): return True
+    if body.get('error') or body.get('status') in {'ERROR','NOT_AUTHORIZED'}: return False
+    # An empty delayed response can become available later and must be refetched.
+    if body.get('status') == 'DELAYED' and not body.get('results'): return False
+    return True
+
 def api(source,label,path,params):
     if not KEYS.get(source): raise SystemExit(source.upper()+'_API_KEY is required in the environment')
     if not re.fullmatch(r'[A-Za-z0-9_-]+',KEYS[source]): raise SystemExit('Invalid credential format')
     cache=RAW/source/(label+'.json')
     if cache.exists():
         cached=json.loads(cache.read_text())
-        if not (isinstance(cached,dict) and cached.get('error')): return cached,False
+        if cache_usable(cached): return cached,False
         cache.unlink()
     # Serialize callers sharing this credential and respect the free-plan request interval.
     limiter=REPORTS/(source+'-limiter.json')
@@ -37,7 +44,7 @@ def api(source,label,path,params):
         # Another concurrent process may have filled the cache while we waited.
         if cache.exists():
             cached=json.loads(cache.read_text())
-            if not (isinstance(cached,dict) and cached.get('error')): return cached,False
+            if cache_usable(cached): return cached,False
         try: state=json.load(lock)
         except (ValueError,TypeError): state={}
         if state.get('cooldownUntil',0)>time.time():
@@ -83,7 +90,7 @@ def api(source,label,path,params):
         rec={'at':dt.datetime.now(dt.timezone.utc).isoformat(),'asOf':ASOF,'source':source,'label':label,'status':status,'seconds':elapsed,'fields':sorted(sample) if isinstance(sample,dict) else [],'error':body.get('error') or body.get('Error Message') if isinstance(body,dict) else None}
         with (REPORTS/'requests.jsonl').open('a') as log: log.write(json.dumps(rec,ensure_ascii=False)+'\n')
         print(json.dumps(rec,ensure_ascii=False),flush=True)
-        if completed and status and 200<=status<300 and not (isinstance(body,dict) and body.get('error')):
+        if completed and status and 200<=status<300 and cache_usable(body):
             cache.parent.mkdir(parents=True,exist_ok=True)
             temp=cache.with_suffix('.tmp');temp.write_text(json.dumps(body,ensure_ascii=False));temp.replace(cache)
         if status==429:
@@ -101,12 +108,24 @@ def universe():
 def main():
     global RAW,ASOF
     p=argparse.ArgumentParser()
-    p.add_argument('mode',choices=['grouped','boundary','history','benchmarks','benchmark-reference','capcheck','reference','marketcapcheck','capearlier','fmp-errors','retry-transient','identitycheck','everpure','incremental-probe'])
+    p.add_argument('mode',choices=['grouped','boundary','history','benchmarks','benchmark-reference','capcheck','reference','marketcapcheck','capearlier','fmp-errors','retry-transient','identitycheck','everpure','incremental-probe','staged-reference'])
     p.add_argument('--as-of',required=True)
     args=p.parse_args();as_of=dt.date.fromisoformat(args.as_of)
     ASOF=args.as_of
     RAW=RAW/args.as_of
-    if args.mode=='incremental-probe':
+    if args.mode=='staged-reference':
+        grouped=RAW/'massive'/('grouped_'+args.as_of+'.json')
+        if not grouped.exists():raise SystemExit('Collect grouped daily data before staging references.')
+        data=json.loads(grouped.read_text())
+        if data.get('status') not in {'OK','DELAYED'} or data.get('adjusted') is not True or not data.get('results'):
+            raise SystemExit('Grouped data failed validation.')
+        available={row.get('T') for row in data['results']}
+        for ticker in universe():
+            if ticker not in available:continue
+            body,_=api('massive','reference_'+ticker,'/v3/reference/tickers/'+ticker,{'date':args.as_of})
+            if not isinstance(body,dict) or body.get('status') not in {'OK','DELAYED'} or body.get('results',{}).get('ticker')!=ticker:
+                raise SystemExit(ticker+': reference unavailable; retry reuses successful cached responses.')
+    elif args.mode=='incremental-probe':
         start=(as_of-dt.timedelta(days=31)).isoformat()
         api('massive','incremental_splits_'+start+'_'+args.as_of,'/stocks/v1/splits',{'execution_date.gte':start,'execution_date.lte':args.as_of,'limit':1000,'sort':'execution_date.asc'})
         api('massive','incremental_benchmark_NDX_'+args.as_of+'_'+args.as_of,'/v2/aggs/ticker/I:NDX/range/1/day/'+args.as_of+'/'+args.as_of,{'adjusted':'true','sort':'asc','limit':5000})

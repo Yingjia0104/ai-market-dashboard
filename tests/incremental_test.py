@@ -10,6 +10,7 @@ spec=importlib.util.spec_from_file_location('incremental',project/'scripts/incre
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 et=ZoneInfo('America/New_York')
 def ts(s):return int(dt.datetime.fromisoformat(s).replace(tzinfo=et).timestamp()*1000)
+assert m.validate_response({'status':'DELAYED','results':[{'c':100}]},'test') == [{'c':100}]
 base={'asOf':'2026-12-03','source':'Massive','generatedAt':'x','sessions':['2026-12-02','2026-12-03'],
       'incremental':{'securityIdentifiers':{'A':{'cik':'123'} }},
       'histories':{'A':[{'date':'2026-12-02','close':100,'marketCap':1000},{'date':'2026-12-03','close':110,'marketCap':1100}],
