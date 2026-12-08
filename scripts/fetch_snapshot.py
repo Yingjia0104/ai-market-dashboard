@@ -108,12 +108,19 @@ def universe():
 def main():
     global RAW,ASOF
     p=argparse.ArgumentParser()
-    p.add_argument('mode',choices=['grouped','boundary','history','benchmarks','benchmark-reference','capcheck','reference','marketcapcheck','capearlier','fmp-errors','retry-transient','identitycheck','everpure','incremental-probe','staged-reference'])
+    p.add_argument('mode',choices=['grouped','boundary','history','benchmarks','benchmark-reference','capcheck','reference','marketcapcheck','capearlier','fmp-errors','retry-transient','identitycheck','everpure','incremental-probe','staged-reference','index-previous-probe','cap-timing-probe'])
     p.add_argument('--as-of',required=True)
     args=p.parse_args();as_of=dt.date.fromisoformat(args.as_of)
     ASOF=args.as_of
     RAW=RAW/args.as_of
-    if args.mode=='staged-reference':
+    if args.mode=='cap-timing-probe':
+        next_date=(as_of+dt.timedelta(days=1)).isoformat()
+        for ticker in ('NVDA','AAOI'):
+            api('massive','reference_timing_'+ticker+'_'+next_date,'/v3/reference/tickers/'+ticker,{'date':next_date})
+    elif args.mode=='index-previous-probe':
+        for ticker in ('I:NDX','I:SOX'):
+            api('massive','previous_'+ticker[2:],'/v2/aggs/ticker/'+ticker+'/prev',{'adjusted':'true'})
+    elif args.mode=='staged-reference':
         grouped=RAW/'massive'/('grouped_'+args.as_of+'.json')
         if not grouped.exists():raise SystemExit('Collect grouped daily data before staging references.')
         data=json.loads(grouped.read_text())

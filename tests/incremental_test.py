@@ -17,6 +17,8 @@ base={'asOf':'2026-12-03','source':'Massive','generatedAt':'x','sessions':['2026
                    'I:NDX':[{'date':'2026-12-02','close':99,'marketCap':None},{'date':'2026-12-03','close':100,'marketCap':None}],
                    'I:SOX':[{'date':'2026-12-02','close':199,'marketCap':None},{'date':'2026-12-03','close':200,'marketCap':None}]}}
 refs={'A':{'ticker':'A','market_cap':600,'weighted_shares_outstanding':10,'cik':'123'}}
+assert m.cap_matches_close(refs['A'],60)
+assert not m.cap_matches_close(refs['A'],50)
 bench={'I:NDX':101,'I:SOX':201}
 action={'ticker':'A','execution_date':'2026-12-04','split_from':1,'split_to':2}
 updated=m.apply_update(base,'2026-12-04',{'A':60},refs,bench,[action],['A'],'now')
@@ -42,8 +44,8 @@ with tempfile.TemporaryDirectory() as td:
     calls=[]
     def fake(source,label,path,params):
         calls.append(label)
-        if label.startswith('incremental_benchmark_'):
-            t='I:'+label.split('_')[2];return {'status':'OK','ticker':t,'results':[{'t':ts('2026-12-04'),'c':bench[t]}]}
+        if label.startswith('previous_'):
+            t='I:'+label.split('_')[1];return {'status':'OK','ticker':t,'results':[{'t':ts('2026-12-04'),'c':bench[t]}]}
         if label.startswith('grouped_'):return {'status':'OK','adjusted':True,'results':[{'T':'A','t':ts('2026-12-04'),'c':60}]}
         if label.startswith('incremental_splits_'):return {'status':'OK','results':[action]}
         if label=='reference_A':return {'status':'OK','results':refs['A']}
@@ -60,6 +62,16 @@ with tempfile.TemporaryDirectory() as td:
     result2=json.loads((folder/'2026-12-04.json').read_text())
     assert result2['histories']==result['histories']
     assert len(result2['histories']['A'])==3
+    def stale(source,label,path,params):
+        result=fake(source,label,path,params)
+        if label=='reference_A':result={'status':'OK','results':{**refs['A'],'market_cap':500}}
+        return result
+    m.fetch=stale
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):m.main()
+    except SystemExit as e:assert 'market cap does not match' in str(e)
+    else:raise AssertionError('Stale market caps must prevent publication')
+    assert json.loads((folder/'2026-12-04.json').read_text())['histories']==result['histories']
     (folder/'2026-12-04.json').unlink()
     earlier=copy.deepcopy(base);earlier['asOf']='2026-12-01'
     (folder/'2026-12-01.json').write_text(json.dumps(earlier))

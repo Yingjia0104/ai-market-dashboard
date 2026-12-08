@@ -26,6 +26,12 @@ def valid_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
 
 
+def cap_matches_close(ref, price):
+    cap, shares = ref.get('market_cap'), ref.get('weighted_shares_outstanding')
+    return (valid_number(price) and valid_number(cap) and valid_number(shares)
+            and abs(cap / shares / price - 1) < .005)
+
+
 def validate_response(body, label):
     if not isinstance(body, dict) or body.get('status') not in {'OK','DELAYED'} or body.get('next_url'):
         raise ValueError(f'{label}: response failed validation or requires pagination')
@@ -96,7 +102,7 @@ def apply_update(base, asof, prices, refs, benchmarks, actions, tickers, generat
         security_ids[ticker]=identifiers
         cap, shares = ref.get('market_cap'), ref.get('weighted_shares_outstanding')
         market_cap = None
-        if valid_number(cap) and valid_number(shares) and abs(cap / shares / price - 1) < .005:
+        if cap_matches_close(ref,price):
             market_cap = cap
         else:
             cap_issues.append(ticker)
@@ -153,10 +159,20 @@ def main():
             raise SystemExit('Target snapshot already exists with a different origin; refusing overwrite.')
     collector.ASOF=asof;collector.RAW=ROOT/'data/raw'/asof
     next_day=(dt.date.fromisoformat(previous)+dt.timedelta(days=1)).isoformat()
+    day=dt.date.fromisoformat(next_day)
+    weekdays=[]
+    while day<=date:
+        if day.weekday()<5:weekdays.append(day.isoformat())
+        day+=dt.timedelta(days=1)
     benchmarks={}; new_sessions=None
     for name in ('NDX','SOX'):
         ticker='I:'+name
-        body=fetch('massive','incremental_benchmark_'+name+'_'+next_day+'_'+asof,'/v2/aggs/ticker/'+ticker+'/range/1/day/'+next_day+'/'+asof,{'adjusted':'true','sort':'asc','limit':5000})
+        # When there is exactly one intervening weekday, the official previous-day
+        # endpoint confirms the session without relying on range endpoint timing.
+        if weekdays==[asof]:
+            body=fetch('massive','previous_'+name,'/v2/aggs/ticker/'+ticker+'/prev',{'adjusted':'true'})
+        else:
+            body=fetch('massive','incremental_benchmark_'+name+'_'+next_day+'_'+asof,'/v2/aggs/ticker/'+ticker+'/range/1/day/'+next_day+'/'+asof,{'adjusted':'true','sort':'asc','limit':5000})
         rows=validate_response(body,ticker)
         if body.get('ticker') != ticker:raise SystemExit(ticker+': incorrect ticker')
         days={}
@@ -186,10 +202,20 @@ def main():
     refs={}
     for ticker in tickers:
         if ticker not in prices:continue
+        # Preserve stale successful responses for audit, then refresh on a later run.
+        cache=collector.RAW/'massive'/('reference_'+ticker+'.json')
+        if cache.exists():
+            cached=json.loads(cache.read_text()).get('results',{})
+            if not cap_matches_close(cached,prices[ticker]):
+                archive=collector.RAW/'massive'/'superseded';archive.mkdir(parents=True,exist_ok=True)
+                stamp=dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+                cache.replace(archive/(cache.stem+'_'+stamp+'.json'))
         data=fetch('massive','reference_'+ticker,'/v3/reference/tickers/'+ticker,{'date':asof})
         if not isinstance(data,dict) or data.get('status') not in {'OK','DELAYED'} or not isinstance(data.get('results'),dict):
             raise SystemExit(ticker+': reference unavailable; retry reuses successful cached responses.')
         refs[ticker]=data['results']
+        if not cap_matches_close(refs[ticker],prices[ticker]):
+            raise SystemExit(ticker+': vendor market cap does not match target closing price; keeping the previous published snapshot.')
     now=dt.datetime.now(dt.timezone.utc).isoformat()
     try: result=apply_update(base,asof,prices,refs,benchmarks,actions,tickers,now,baseline_refs)
     except ValueError as exc:raise SystemExit(str(exc)) from exc
